@@ -473,7 +473,7 @@ function ProfileView({
       <div className="page-title-row"><div><p className="eyebrow">PLAYER ID</p><h1>Profile</h1></div><button className="button button-secondary" type="button" onClick={onSignOut}>Sign out</button></div>
       <div className="profile-header">
         <div className="avatar avatar-large">{initials(userName)}</div>
-        <div><p className="eyebrow">STEAM 2 PLAYER</p><h2>{userName}</h2><p className="muted">{user.email}</p></div>
+        <div><p className="eyebrow">STEAM 2 PLAYER</p><h2>{userName}</h2><p className="muted">Member since {new Date(user.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p></div>
         <span className="profile-level">LEVEL <strong>1</strong></span>
       </div>
       <div className="stats-grid">
