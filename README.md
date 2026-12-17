@@ -4,43 +4,67 @@ A Steam-inspired web platform with custom progression and simulated game activit
 
 ## Current status
 
-The first frontend foundation is in place:
-- React + TypeScript + Vite
-- Store, Library, Community and Profile navigation
-- Responsive dark blue / charcoal interface
-- Initial sign-in and sign-up flow wired to Supabase project 1
-- Catalog preview data only (not the final 25,000+ game catalog)
+- React 19 + TypeScript + Vite frontend.
+- Store, Library, Community and Profile navigation.
+- Responsive dark blue / charcoal interface.
+- Supabase project 1 authentication and public player profiles.
+- Supabase project 2 platform schema for games, library, simulated sessions, achievements and badges.
+- Cloudflare Worker API scaffold for authenticated platform operations.
+- Automated frontend and Worker build checks.
+
+The small game selection in the Store is preview content. The production catalog has not been imported yet.
 
 ## Run locally
 
-1. Install Node.js 20 or newer.
-2. Copy `.env.example` to `.env.local`.
-3. Add the **publishable key** from Supabase project 1.
-4. Run:
+1. Install Node.js 22.12 or newer.
+2. Install dependencies with `npm install`.
+3. Create `.dev.vars` from `.dev.vars.example`.
+4. Add the project 2 secret key to `.dev.vars`.
+5. Start the frontend and API in separate terminals:
 
 ```sh
-npm install
 npm run dev
+npm run dev:api
 ```
 
-To create a production build:
+The Vite frontend defaults to `http://localhost:5173`. The Worker defaults to `http://localhost:8787`.
 
-```sh
-npm run build
-```
+## Deploy the API
 
-## Backend layout
+1. Install dependencies and authenticate Wrangler with `npx wrangler login`.
+2. Add the project 2 secret key using `npx wrangler secret put PLATFORM_SUPABASE_SECRET_KEY`.
+3. Update `ALLOWED_ORIGINS` in `wrangler.toml` to include the final website origin.
+4. Deploy with `npm run deploy:api`.
 
-- **Supabase project 1** — authentication. Project URL: `https://sofmvizqagxbliankdgk.supabase.co`
-- **Supabase project 2** — platform data. Project URL: `https://vyndayzyvvnrfmjjqiyg.supabase.co`
-- **Cloudflare Worker (planned)** — API boundary between the browser, the authenticated user and project 2.
-- **Cloudflare R2 (planned)** — covers, avatars and other uploaded media.
+Never commit `.dev.vars` or any project 2 secret key.
 
-Project 2 must not be accessed with a privileged key from browser code. Its secret key belongs in Worker secrets. Because the two Supabase projects are separate, project 2 also needs a deliberate authorization design for users authenticated by project 1; simply putting its publishable key in the browser does not transfer project 1's user identity or permissions.
+## Database layout
+
+### Supabase project 1 — authentication
+
+Project URL: `https://sofmvizqagxbliankdgk.supabase.co`
+
+- `public.profiles`: public username, display name, avatar and bio.
+- Supabase Auth: email/password accounts.
+- Profile rows are created automatically when an auth user is created.
+- RLS allows public profile reads and restricts profile writes to the owner.
+
+### Supabase project 2 — platform data
+
+Project URL: `https://vyndayzyvvnrfmjjqiyg.supabase.co`
+
+- `games`: catalog metadata.
+- `user_library`: user-owned games and accumulated simulated playtime.
+- `game_sessions`: simulated sessions only.
+- `achievements` and `user_achievements`: achievement catalog and unlocks.
+- `badges` and `user_badges`: badges and the only source of XP.
+
+All project 2 tables have RLS enabled and direct `anon` / `authenticated` access revoked. The Worker uses a server-side secret key and derives the user ID from a verified project 1 access token; clients cannot choose another user's ID.
 
 ## Product rules
 
 - XP is awarded by badges only.
-- Playtime, achievements and simulated game activity do not directly award XP.
+- Achievements and playtime grant zero XP.
 - Game activity and playtime are simulations; games are not downloaded or launched.
-- The full catalog will use real game entries. The small set currently shown is only interface preview content.
+- Simulated sessions are capped at 12 hours when stopped, to avoid runaway timers.
+- The full catalog will use real game entries. Preview tiles are not the final catalog.
