@@ -116,6 +116,25 @@ export async function fetchUserLibrary(): Promise<LibraryEntry[]> {
   return Array.isArray(result.games) ? result.games : [];
 }
 
+export async function addGameToLibrary(gameId: number): Promise<LibraryEntry> {
+  if (!Number.isSafeInteger(gameId) || gameId <= 0) {
+    throw new Error("A valid game is required.");
+  }
+
+  const result = await request<{ item: LibraryEntry | LibraryEntry[] }>(
+    "/me/library",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ gameId })
+    }
+  );
+
+  const item = Array.isArray(result.item) ? result.item[0] : result.item;
+  if (!item?.id) throw new Error("The game could not be added to your library.");
+  return item;
+}
+
 export async function fetchUserActivity(): Promise<SimulatedSession[]> {
   const result = await request<{ activity: SimulatedSession[] }>("/me/activity");
   return Array.isArray(result.activity) ? result.activity : [];
