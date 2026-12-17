@@ -10,7 +10,7 @@ export const isAuthConfigured = Boolean(authUrl && authKey && !authKey.startsWit
 
 /**
  * Project 1 owns identity and authentication.
- * Project 2 is accessed only through the Cloudflare Worker.
+ * Project 2 is accessed only through the private Node.js API on blitz.cloud.
  * This is a publishable key, intended for browser use with RLS enabled.
  */
 export const authClient: SupabaseClient | null = isAuthConfigured && authUrl && authKey
