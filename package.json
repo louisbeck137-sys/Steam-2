@@ -8,11 +8,11 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:api": "node --experimental-strip-types server.mjs",
+    "start": "node --experimental-strip-types server.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "dev:api": "wrangler dev",
-    "deploy:api": "wrangler deploy",
-    "check:api": "wrangler deploy --dry-run"
+    "check:api": "node --experimental-strip-types --check worker/index.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",
