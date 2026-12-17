@@ -8,3 +8,9 @@ AUTH_SUPABASE_URL = "https://sofmvizqagxbliankdgk.supabase.co"
 AUTH_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_iTJ-5NN656eK5U_hBQQLrw_m5ESVgFu"
 PLATFORM_SUPABASE_URL = "https://vyndayzyvvnrfmjjqiyg.supabase.co"
 ALLOWED_ORIGINS = "http://localhost:5173"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
