@@ -23,4 +23,4 @@ export const authClient: SupabaseClient | null = isAuthConfigured && authUrl && 
     })
   : null;
 
-export const platformApiUrl = (import.meta.env.VITE_PLATFORM_API_URL ?? "http://localhost:8787/api").replace(/\/$/, "");
+export const platformApiUrl = (import.meta.env.VITE_PLATFORM_API_URL ?? "").replace(/\/$/, "");
