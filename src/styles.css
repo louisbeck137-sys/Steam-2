@@ -239,6 +239,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #65b8ec; outline-
 }
 
 
+.art-catalog { background: linear-gradient(135deg, #405d75, #1b3148 60%, #142235); }
+
 /* Live library data */
 .library-notice { margin-bottom: 16px; }
 .library-list { display: grid; gap: 10px; }
