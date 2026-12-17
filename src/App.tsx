@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { authClient, isAuthConfigured } from "./lib/supabase";
-import { fetchCatalogGames, fetchUserActivity, fetchUserLibrary, fetchUserProgress, startSimulatedSession, stopSimulatedSession, type CatalogGame, type LibraryEntry, type SimulatedSession } from "./lib/platform";
+import { addGameToLibrary, fetchCatalogGames, fetchUserActivity, fetchUserLibrary, fetchUserProgress, startSimulatedSession, stopSimulatedSession, type CatalogGame, type LibraryEntry, type SimulatedSession } from "./lib/platform";
 
 type View = "Store" | "Library" | "Community" | "Profile";
 type AuthMode = "login" | "signup";
 
 type Game = {
   id?: number;
+  slug: string;
   title: string;
   genre: string;
   tag: string;
   art: string;
   description: string;
   coverUrl?: string | null;
+  headerUrl?: string | null;
   releaseYear?: number | null;
 };
 
@@ -21,46 +23,40 @@ const navigation: View[] = ["Store", "Library", "Community", "Profile"];
 
 const featuredGames: Game[] = [
   {
-    title: "Cyberpunk 2077",
-    genre: "RPG · Open world",
-    tag: "FEATURED",
-    art: "cyberpunk",
-    description: "Explore a dense open-world role-playing experience."
-  },
-  {
-    title: "Elden Ring",
-    genre: "Action RPG",
-    tag: "POPULAR",
-    art: "elden",
-    description: "A vast fantasy adventure filled with discovery."
-  },
-  {
+    id: 1,
+    slug: "counter-strike-2",
     title: "Counter-Strike 2",
-    genre: "FPS · Competitive",
-    tag: "COMPETITIVE",
+    genre: "Action · Free to Play",
+    tag: "FEATURED",
     art: "counterstrike",
-    description: "A tactical team-based first-person shooter."
+    description: "The next chapter in the Counter-Strike series.",
+    coverUrl: "https://cdn.akamai.steamstatic.com/steam/apps/730/library_600x900.jpg",
+    headerUrl: "https://cdn.akamai.steamstatic.com/steam/apps/730/library_hero.jpg",
+    releaseYear: 2023
   },
   {
-    title: "Baldur's Gate 3",
-    genre: "RPG · Turn-based",
-    tag: "RPG",
-    art: "baldurs",
-    description: "A story-rich role-playing adventure."
-  },
-  {
-    title: "Red Dead Redemption 2",
-    genre: "Action · Adventure",
-    tag: "OPEN WORLD",
-    art: "reddead",
-    description: "An open-world western adventure."
-  },
-  {
-    title: "Portal 2",
-    genre: "Puzzle · Co-op",
+    id: 2,
+    slug: "half-life",
+    title: "Half-Life",
+    genre: "Action · Sci-Fi",
     tag: "CLASSIC",
-    art: "portal",
-    description: "A first-person puzzle game built around portals."
+    art: "halflife",
+    description: "A science experiment turns into a fight for survival.",
+    coverUrl: "https://cdn.akamai.steamstatic.com/steam/apps/70/library_600x900.jpg",
+    headerUrl: "https://cdn.akamai.steamstatic.com/steam/apps/70/library_hero.jpg",
+    releaseYear: 1998
+  },
+  {
+    id: 3,
+    slug: "grand-theft-auto-iii",
+    title: "Grand Theft Auto III",
+    genre: "Action · Open World",
+    tag: "OPEN WORLD",
+    art: "gta3",
+    description: "Explore Liberty City in an open-world action adventure.",
+    coverUrl: "https://cdn.akamai.steamstatic.com/steam/apps/12100/library_600x900.jpg",
+    headerUrl: "https://cdn.akamai.steamstatic.com/steam/apps/12100/library_hero.jpg",
+    releaseYear: 2001
   }
 ];
 
@@ -99,6 +95,8 @@ function App() {
   const [storeGames, setStoreGames] = useState<Game[]>(featuredGames);
   const [catalogIsLive, setCatalogIsLive] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
+  const [storeActionBusy, setStoreActionBusy] = useState(false);
+  const [storeActionMessage, setStoreActionMessage] = useState("");
 
   useEffect(() => {
     if (!authClient) return;
@@ -121,14 +119,26 @@ function App() {
 
   useEffect(() => {
     let mounted = true;
+    const starterOrder = ["counter-strike-2", "half-life", "grand-theft-auto-iii"];
+
     fetchCatalogGames("", 50)
       .then((catalog) => {
-        if (!mounted || catalog.length === 0) return;
-        setStoreGames(catalog.map((game) => mapCatalogGame(game)));
-        setCatalogIsLive(true);
+        if (!mounted) return;
+        const mapped = catalog.map((game) => mapCatalogGame(game));
+        const bySlug = new Map(mapped.map((game) => [game.slug, game]));
+        const starterCatalog = starterOrder
+          .map((slug) => bySlug.get(slug))
+          .filter((game): game is Game => Boolean(game));
+
+        if (starterCatalog.length === starterOrder.length) {
+          setStoreGames(starterCatalog);
+          setCatalogIsLive(true);
+        } else {
+          setStoreGames(featuredGames);
+        }
       })
       .catch(() => {
-        // Keep the clearly labelled interface preview until the Worker is deployed.
+        if (mounted) setStoreGames(featuredGames);
       })
       .finally(() => {
         if (mounted) setCatalogLoading(false);
@@ -187,6 +197,31 @@ function App() {
       setAuthError(error instanceof Error ? error.message : "Authentication failed. Please try again.");
     } finally {
       setAuthBusy(false);
+    }
+  }
+
+  async function handleAddGame(game: Game) {
+    if (!user) {
+      setSelectedGame(null);
+      openAuth("login");
+      return;
+    }
+    if (!game.id || storeActionBusy) return;
+
+    setStoreActionBusy(true);
+    setStoreActionMessage("");
+    try {
+      await addGameToLibrary(game.id);
+      setSelectedGame(null);
+      setStoreActionMessage("");
+      setActiveView("Library");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not add this game.";
+      setStoreActionMessage(message.toLowerCase().includes("already")
+        ? "This game is already in your library."
+        : message);
+    } finally {
+      setStoreActionBusy(false);
     }
   }
 
@@ -348,13 +383,14 @@ function App() {
         }}>
           <section className="game-modal" role="dialog" aria-modal="true" aria-labelledby="game-title">
             <button className="modal-close" type="button" aria-label="Close" onClick={() => setSelectedGame(null)}>×</button>
-            <div className={"game-modal-art art-" + selectedGame.art} />
+            <div className={"game-modal-art art-" + selectedGame.art} style={selectedGame.headerUrl ? { backgroundImage: "url(" + selectedGame.headerUrl + ")", backgroundSize: "cover", backgroundPosition: "center" } : undefined} />
             <p className="eyebrow">STORE CATALOG PREVIEW</p>
             <h2 id="game-title">{selectedGame.title}</h2>
             <p className="muted">{selectedGame.genre}</p>
             <p>{selectedGame.description}</p>
-            <div className="notice">Store listings, prices, ownership and wishlists will connect to the platform database in a later step.</div>
-            <button className="button button-primary" type="button" onClick={() => setSelectedGame(null)}>Close</button>
+            <div className="notice">Starter catalog entry · Released {selectedGame.releaseYear ?? "—"}</div>
+            {storeActionMessage && <p className="form-error" role="alert">{storeActionMessage}</p>}
+            <div className="game-modal-actions"><button className="button button-primary" type="button" onClick={() => handleAddGame(selectedGame)} disabled={storeActionBusy}>{storeActionBusy ? "Adding…" : "Add to Library"}</button><button className="button button-secondary" type="button" onClick={() => setSelectedGame(null)}>Close</button></div>
           </section>
         </div>
       )}
@@ -365,12 +401,14 @@ function App() {
 function mapCatalogGame(game: CatalogGame): Game {
   return {
     id: game.id,
+    slug: game.slug,
     title: game.title,
     genre: game.genres?.join(" · ") || "Game",
     tag: "CATALOG",
-    art: "catalog",
+    art: game.slug === "counter-strike-2" ? "counterstrike" : game.slug === "half-life" ? "halflife" : "gta3",
     description: game.short_description || "Game listing from the Steam 2 catalog.",
     coverUrl: game.cover_url,
+    headerUrl: game.header_url,
     releaseYear: game.release_year
   };
 }
@@ -397,68 +435,104 @@ function StoreView({
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
 }) {
-  return (
-    <>
-      <section className="hero">
-        <div className="hero-content">
-          <span className="hero-kicker"><span className="live-dot" /> THE NEXT CHAPTER OF YOUR GAME LIBRARY</span>
-          <h1>Your games.<br /><span>Your community.</span></h1>
-          <p>Discover games, build your collection and show the world what you play.</p>
-          <div className="hero-actions">
-            <button className="button button-primary" type="button" onClick={onOpenLibrary}>Open your library <span aria-hidden="true">→</span></button>
-            <span className="hero-note">A new home for your gaming life.</span>
-          </div>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="hero-orbit orbit-one" />
-          <div className="hero-orbit orbit-two" />
-          <div className="hero-card hero-card-back">PLAY</div>
-          <div className="hero-card hero-card-front"><span>S2</span><small>YOUR NEXT ADVENTURE</small></div>
-          <div className="hero-glow" />
-        </div>
-        <div className="hero-bottom-line"><span>STEAM 2 BY REWIND</span><span>01 / DISCOVER</span></div>
-      </section>
+  const featured = games.find((game) => game.slug === "counter-strike-2") ?? games[0];
 
-      <section className="section-block">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">FIND YOUR NEXT GAME</p>
-            <h2>{search ? "Search results" : catalogIsLive ? "Game catalog" : "Store preview"}</h2>
-            <p className="muted section-subtitle">{catalogIsLive ? "Games loaded from the Steam 2 catalog." : catalogLoading ? "Connecting to the Steam 2 catalog…" : "Interface preview. The real game catalog has not been imported yet."}</p>
-          </div>
-          <span className="section-count">{games.length.toString().padStart(2, "0")} TITLES</span>
+  return (
+    <section className="store-layout">
+      <aside className="store-sidebar">
+        <div className="store-sidebar-heading">YOUR STORE</div>
+        <div className="store-sidebar-active"><span>⌂</span> Featured &amp; Recommended</div>
+        <div className="store-sidebar-link"><span>◷</span> Discovery Queue</div>
+        <div className="store-sidebar-link"><span>♡</span> Wishlist</div>
+        <div className="store-sidebar-divider" />
+        <div className="store-sidebar-heading">STARTER CATALOG</div>
+        {featuredGames.map((game) => (
+          <button
+            className="store-sidebar-game"
+            key={game.slug}
+            type="button"
+            onClick={() => onSelectGame(games.find((item) => item.slug === game.slug) ?? game)}
+          >
+            <span className={"store-sidebar-thumb art-" + game.art} />
+            <span>{game.title}</span>
+          </button>
+        ))}
+        <div className="store-sidebar-note">
+          <span className="store-sidebar-note-dot" />
+          <div><strong>Steam 2 Beta</strong><small>Starter catalog · 3 games</small></div>
         </div>
+      </aside>
+
+      <div className="store-content">
+        <div className="store-subnav">
+          <span className="store-subnav-active">Your Store</span>
+          <span>New &amp; Noteworthy</span>
+          <span>Categories</span>
+          <span>Points Shop</span>
+        </div>
+
+        {featured ? (
+          <button
+            className="store-featured"
+            type="button"
+            onClick={() => onSelectGame(featured)}
+            style={featured.headerUrl ? {
+              backgroundImage: "linear-gradient(90deg, rgba(7, 17, 29, .96) 0%, rgba(7, 17, 29, .82) 38%, rgba(7, 17, 29, .16) 100%), url(" + featured.headerUrl + ")"
+            } : undefined}
+          >
+            <span className="store-featured-kicker"><span className="store-live-dot" /> FEATURED GAME</span>
+            <span className="store-featured-title">{featured.title}</span>
+            <span className="store-featured-description">{featured.description}</span>
+            <span className="store-featured-meta">{featured.genre} <span>·</span> {featured.releaseYear}</span>
+            <span className="store-featured-button">View game <span>→</span></span>
+            <span className="store-featured-mark">STEAM 2 <small>STARTER COLLECTION</small></span>
+          </button>
+        ) : (
+          <div className="store-empty"><h2>No games found</h2><p>Try a different search.</p></div>
+        )}
+
+        <div className="store-section-heading">
+          <div>
+            <div className="store-eyebrow">THE FIRST THREE</div>
+            <h1>{search ? "Search results" : "Starter collection"}</h1>
+            <p>{catalogIsLive ? "Three games in the Steam 2 catalog." : catalogLoading ? "Connecting to your catalog…" : "Starter catalog preview."}</p>
+          </div>
+          <button className="store-library-link" type="button" onClick={onOpenLibrary}>Open Library <span>→</span></button>
+        </div>
+
         {games.length > 0 ? (
-          <div className="game-grid">
-            {games.map((game, index) => (
-              <button className="game-card" key={game.title} type="button" onClick={() => onSelectGame(game)}>
-                <div className={"game-art art-" + game.art} style={game.coverUrl ? { backgroundImage: `linear-gradient(0deg, rgba(5, 10, 16, .88), rgba(5, 10, 16, .05) 75%), url("${game.coverUrl}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
-                  <span className="game-art-index">0{index + 1}</span>
-                  <span className="game-art-label">{game.tag}</span>
-                  <span className="game-art-title">{game.title}</span>
+          <div className="store-game-grid">
+            {games.map((game) => (
+              <button
+                className="store-game-card"
+                key={game.slug}
+                type="button"
+                onClick={() => onSelectGame(game)}
+              >
+                <div className="store-game-art">
+                  {game.coverUrl ? (
+                    <img src={game.coverUrl} alt="" loading="lazy" />
+                  ) : (
+                    <span className={"store-game-art-fallback art-" + game.art}>{game.title}</span>
+                  )}
+                  <span className="store-game-overlay"><span>View details</span></span>
                 </div>
-                <div className="game-card-info">
-                  <strong>{game.title}</strong>
-                  <span>{[game.genre, game.releaseYear].filter(Boolean).join(" · ")}</span>
-                </div>
+                <span className="store-game-name">{game.title}</span>
+                <span className="store-game-genre">{game.genre}</span>
+                <span className="store-game-year">{game.releaseYear ?? "Release year unknown"}</span>
               </button>
             ))}
           </div>
         ) : (
-          <div className="empty-panel"><h3>No matching preview titles</h3><p>Try a different search term.</p></div>
+          <div className="store-empty"><h2>No matching games</h2><p>Try another title.</p></div>
         )}
-      </section>
 
-      <section className="feature-strip">
-        <div className="feature-icon">✦</div>
-        <div>
-          <p className="eyebrow">YOUR PROGRESSION, YOUR WAY</p>
-          <h3>Badges are the source of XP.</h3>
-          <p className="muted">Steam 2 uses a custom leveling system. Playtime and achievements won't directly grant XP.</p>
+        <div className="store-bottom-note">
+          <span>STEAM 2 BY REWIND</span>
+          <span>{games.length} / 3 STARTER GAMES</span>
         </div>
-        <span className="feature-tag">CUSTOM XP SYSTEM</span>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 
