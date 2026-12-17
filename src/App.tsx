@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { authClient, isAuthConfigured } from "./lib/supabase";
+import { fetchCatalogGames, fetchUserActivity, fetchUserLibrary, fetchUserProgress, startSimulatedSession, stopSimulatedSession, type CatalogGame, type LibraryEntry, type SimulatedSession } from "./lib/platform";
 
 type View = "Store" | "Library" | "Community" | "Profile";
 type AuthMode = "login" | "signup";
 
 type Game = {
+  id?: number;
   title: string;
   genre: string;
   tag: string;
   art: string;
   description: string;
+  coverUrl?: string | null;
+  releaseYear?: number | null;
 };
 
 const navigation: View[] = ["Store", "Library", "Community", "Profile"];
@@ -92,6 +96,9 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedGame, setSelectedGame] = useState<Game | null>(null);
+  const [storeGames, setStoreGames] = useState<Game[]>(featuredGames);
+  const [catalogIsLive, setCatalogIsLive] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(true);
 
   useEffect(() => {
     if (!authClient) return;
@@ -111,13 +118,34 @@ function App() {
     };
   }, []);
 
+
+  useEffect(() => {
+    let mounted = true;
+    fetchCatalogGames("", 50)
+      .then((catalog) => {
+        if (!mounted || catalog.length === 0) return;
+        setStoreGames(catalog.map((game) => mapCatalogGame(game)));
+        setCatalogIsLive(true);
+      })
+      .catch(() => {
+        // Keep the clearly labelled interface preview until the Worker is deployed.
+      })
+      .finally(() => {
+        if (mounted) setCatalogLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const filteredGames = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return featuredGames;
-    return featuredGames.filter((game) =>
+    if (!query) return storeGames;
+    return storeGames.filter((game) =>
       [game.title, game.genre, game.tag].some((value) => value.toLowerCase().includes(query))
     );
-  }, [search]);
+  }, [search, storeGames]);
 
   function openAuth(mode: AuthMode) {
     setAuthMode(mode);
@@ -221,7 +249,7 @@ function App() {
 
       <main className="page-wrap">
         {activeView === "Store" && (
-          <StoreView games={filteredGames} search={search} onSelectGame={setSelectedGame} onOpenLibrary={() => setActiveView("Library")} />
+          <StoreView games={filteredGames} search={search} catalogIsLive={catalogIsLive} catalogLoading={catalogLoading} onSelectGame={setSelectedGame} onOpenLibrary={() => setActiveView("Library")} />
         )}
         {activeView === "Library" && <LibraryView user={user} onSignIn={() => openAuth("login")} />}
         {activeView === "Community" && <CommunityView />}
@@ -334,14 +362,38 @@ function App() {
   );
 }
 
+function mapCatalogGame(game: CatalogGame): Game {
+  return {
+    id: game.id,
+    title: game.title,
+    genre: game.genres?.join(" · ") || "Game",
+    tag: "CATALOG",
+    art: "catalog",
+    description: game.short_description || "Game listing from the Steam 2 catalog.",
+    coverUrl: game.cover_url,
+    releaseYear: game.release_year
+  };
+}
+
+function formatPlaytime(seconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  return hours > 0 ? `${hours} hrs ${minutes} mins` : `${minutes} mins`;
+}
+
 function StoreView({
   games,
   search,
+  catalogIsLive,
+  catalogLoading,
   onSelectGame,
   onOpenLibrary
 }: {
   games: Game[];
   search: string;
+  catalogIsLive: boolean;
+  catalogLoading: boolean;
   onSelectGame: (game: Game) => void;
   onOpenLibrary: () => void;
 }) {
@@ -371,8 +423,8 @@ function StoreView({
         <div className="section-heading">
           <div>
             <p className="eyebrow">FIND YOUR NEXT GAME</p>
-            <h2>{search ? "Search results" : "Featured games"}</h2>
-            <p className="muted section-subtitle">A small interface preview while the real game catalog is being connected.</p>
+            <h2>{search ? "Search results" : catalogIsLive ? "Game catalog" : "Store preview"}</h2>
+            <p className="muted section-subtitle">{catalogIsLive ? "Games loaded from the Steam 2 catalog." : catalogLoading ? "Connecting to the Steam 2 catalog…" : "Interface preview. The real game catalog has not been imported yet."}</p>
           </div>
           <span className="section-count">{games.length.toString().padStart(2, "0")} TITLES</span>
         </div>
@@ -380,14 +432,14 @@ function StoreView({
           <div className="game-grid">
             {games.map((game, index) => (
               <button className="game-card" key={game.title} type="button" onClick={() => onSelectGame(game)}>
-                <div className={"game-art art-" + game.art}>
+                <div className={"game-art art-" + game.art} style={game.coverUrl ? { backgroundImage: `linear-gradient(0deg, rgba(5, 10, 16, .88), rgba(5, 10, 16, .05) 75%), url("${game.coverUrl}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
                   <span className="game-art-index">0{index + 1}</span>
                   <span className="game-art-label">{game.tag}</span>
                   <span className="game-art-title">{game.title}</span>
                 </div>
                 <div className="game-card-info">
                   <strong>{game.title}</strong>
-                  <span>{game.genre}</span>
+                  <span>{[game.genre, game.releaseYear].filter(Boolean).join(" · ")}</span>
                 </div>
               </button>
             ))}
@@ -411,23 +463,147 @@ function StoreView({
 }
 
 function LibraryView({ user, onSignIn }: { user: User | null; onSignIn: () => void }) {
+  const [items, setItems] = useState<LibraryEntry[]>([]);
+  const [activeSession, setActiveSession] = useState<SimulatedSession | null>(null);
+  const [loading, setLoading] = useState(Boolean(user));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+
+    if (!user) {
+      setItems([]);
+      setActiveSession(null);
+      setLoading(false);
+      setError("");
+      return () => { mounted = false; };
+    }
+
+    setLoading(true);
+    setError("");
+    Promise.all([fetchUserLibrary(), fetchUserActivity()])
+      .then(([library, activity]) => {
+        if (!mounted) return;
+        setItems(library);
+        setActiveSession(activity.find((session) => session.ended_at === null) ?? null);
+      })
+      .catch((reason: unknown) => {
+        if (mounted) setError(reason instanceof Error ? reason.message : "Could not load your library.");
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => { mounted = false; };
+  }, [user?.id]);
+
+  async function handleStart(gameId: number) {
+    if (busy || activeSession) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const session = await startSimulatedSession(gameId);
+      setActiveSession(session);
+      setNotice("Simulated play session started. No game was launched.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not start the simulation.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStop() {
+    if (busy || !activeSession) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await stopSimulatedSession(activeSession.id);
+      const [library, activity] = await Promise.all([fetchUserLibrary(), fetchUserActivity()]);
+      setItems(library);
+      setActiveSession(activity.find((session) => session.ended_at === null) ?? null);
+      setNotice("Simulated session saved to your playtime.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not stop the simulation.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="page-section">
       <div className="page-title-row">
-        <div><p className="eyebrow">YOUR COLLECTION</p><h1>Library</h1><p className="muted">All your games in one place.</p></div>
+        <div><p className="eyebrow">YOUR COLLECTION</p><h1>Library</h1><p className="muted">Your owned games and simulated activity.</p></div>
         <span className="pill">GAME LIBRARY</span>
       </div>
-      <div className="library-empty">
-        <div className="empty-visual"><span>▤</span><i /><b /></div>
-        <p className="eyebrow">{user ? "READY FOR YOUR COLLECTION" : "YOUR COLLECTION STARTS HERE"}</p>
-        <h2>{user ? "Your library is being prepared." : "Your games will live here."}</h2>
-        <p className="muted">{user ? "The library database is not connected yet. Your collection will appear after the platform backend is configured." : "Sign in to access your profile. Game ownership and library sync will be enabled when the platform database is connected."}</p>
-        {!user && <button className="button button-primary" type="button" onClick={onSignIn}>Sign in</button>}
-      </div>
+      {!user ? (
+        <div className="library-empty">
+          <div className="empty-visual"><span>▤</span><i /><b /></div>
+          <p className="eyebrow">YOUR COLLECTION STARTS HERE</p>
+          <h2>Your games will live here.</h2>
+          <p className="muted">Sign in to access your profile and your game library.</p>
+          <button className="button button-primary" type="button" onClick={onSignIn}>Sign in</button>
+        </div>
+      ) : loading ? (
+        <div className="empty-panel"><h3>Loading your library…</h3><p>Your collection is being synchronized.</p></div>
+      ) : error ? (
+        <div className="library-empty">
+          <div className="empty-visual"><span>!</span></div>
+          <p className="eyebrow">LIBRARY CONNECTION</p>
+          <h2>Your library could not be loaded.</h2>
+          <p className="muted">{error}</p>
+          <p className="muted">The platform Worker must be running and configured before library data is available.</p>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="library-empty">
+          <div className="empty-visual"><span>▤</span><i /><b /></div>
+          <p className="eyebrow">EMPTY LIBRARY</p>
+          <h2>Your collection is ready.</h2>
+          <p className="muted">Games you add to your account will appear here. Store ownership and checkout are the next platform feature.</p>
+        </div>
+      ) : (
+        <>
+          {notice && <div className="notice library-notice" role="status">{notice}</div>}
+          {error && <div className="notice notice-warning library-notice" role="alert">{error}</div>}
+          {activeSession && (
+            <div className="active-session-panel">
+              <div><p className="eyebrow">SIMULATED SESSION ACTIVE</p><strong>{activeSession.game?.title ?? "Your game"}</strong><span>No executable is running. This only records simulated activity.</span></div>
+              <button className="button button-primary" type="button" onClick={handleStop} disabled={busy}>{busy ? "Saving…" : "Stop session"}</button>
+            </div>
+          )}
+          <div className="library-list">
+            {items.map((item) => (
+              <article className="library-row" key={item.id}>
+                {item.game?.cover_url ? (
+                  <img className="library-cover" src={item.game.cover_url} alt="" loading="lazy" />
+                ) : (
+                  <div className="library-cover library-cover-fallback">S2</div>
+                )}
+                <div className="library-game-copy">
+                  <strong>{item.game?.title ?? "Unknown game"}</strong>
+                  <span>{item.game?.release_year ?? "Release year unknown"}</span>
+                  <small>{formatPlaytime(item.playtime_seconds)} played</small>
+                </div>
+                <div className="library-row-action">
+                  {activeSession?.game_id === item.game_id ? (
+                    <button className="button button-secondary" type="button" onClick={handleStop} disabled={busy}>{busy ? "Saving…" : "Stop"}</button>
+                  ) : (
+                    <button className="button button-primary" type="button" onClick={() => handleStart(item.game_id)} disabled={busy || Boolean(activeSession)} title={activeSession ? "Stop the active session first" : "Start simulated playtime"}>
+                      {busy ? "Please wait…" : "Play"}
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
     </section>
   );
 }
-
 function CommunityView() {
   return (
     <section className="page-section">
@@ -470,6 +646,36 @@ function ProfileView({
   onSignIn: () => void;
   onSignOut: () => void;
 }) {
+  const [progress, setProgress] = useState<{ total_xp: number; badge_count: number } | null>(null);
+  const [gamesOwned, setGamesOwned] = useState<number | null>(null);
+  const [totalPlaytime, setTotalPlaytime] = useState<number | null>(null);
+  const [statsError, setStatsError] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+
+    if (!user) {
+      setProgress(null);
+      setGamesOwned(null);
+      setTotalPlaytime(null);
+      setStatsError("");
+      return () => { mounted = false; };
+    }
+
+    Promise.all([fetchUserProgress(), fetchUserLibrary()])
+      .then(([playerProgress, library]) => {
+        if (!mounted) return;
+        setProgress({ total_xp: playerProgress.total_xp, badge_count: playerProgress.badge_count });
+        setGamesOwned(library.length);
+        setTotalPlaytime(library.reduce((sum, item) => sum + item.playtime_seconds, 0));
+      })
+      .catch((reason: unknown) => {
+        if (mounted) setStatsError(reason instanceof Error ? reason.message : "Player statistics are unavailable.");
+      });
+
+    return () => { mounted = false; };
+  }, [user?.id]);
+
   if (!user) {
     return (
       <section className="page-section">
@@ -490,16 +696,16 @@ function ProfileView({
       <div className="profile-header">
         <div className="avatar avatar-large">{initials(userName)}</div>
         <div><p className="eyebrow">STEAM 2 PLAYER</p><h2>{userName}</h2><p className="muted">Member since {new Date(user.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p></div>
-        <span className="profile-level">LEVEL <strong>1</strong></span>
+        <span className="profile-level">XP <strong>{progress?.total_xp ?? "—"}</strong></span>
       </div>
       <div className="stats-grid">
-        <div className="stat-card"><span>GAMES OWNED</span><strong>—</strong><small>Library sync pending</small></div>
-        <div className="stat-card"><span>BADGES</span><strong>0</strong><small>Badges grant XP</small></div>
-        <div className="stat-card"><span>PLAYTIME</span><strong>—</strong><small>Simulation not connected</small></div>
+        <div className="stat-card"><span>GAMES OWNED</span><strong>{gamesOwned ?? "—"}</strong><small>{gamesOwned === null ? "Library sync pending" : "In your collection"}</small></div>
+        <div className="stat-card"><span>BADGES</span><strong>{progress?.badge_count ?? "—"}</strong><small>{progress ? `${progress.total_xp} XP from badges` : "Badges grant XP"}</small></div>
+        <div className="stat-card"><span>SIMULATED PLAYTIME</span><strong>{totalPlaytime === null ? "—" : (totalPlaytime / 3600).toFixed(1) + "h"}</strong><small>Never grants XP</small></div>
       </div>
-      <div className="notice profile-notice">Your account is authenticated with Supabase project 1. Player statistics and game data will load from the platform API after project 2 is connected.</div>
+      {statsError && <div className="notice notice-warning profile-notice">{statsError}</div>}
+      <div className="notice profile-notice">XP comes exclusively from badges. Achievements and simulated playtime grant zero XP.</div>
     </section>
   );
 }
-
 export default App;
