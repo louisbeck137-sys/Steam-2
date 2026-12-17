@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import worker from "./worker/index.ts";
+import worker from "./api/handler.ts";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const distRoot = resolve(root, "dist");
