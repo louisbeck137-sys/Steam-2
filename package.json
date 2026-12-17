@@ -12,7 +12,7 @@
     "start": "node --experimental-strip-types server.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "check:api": "node --experimental-strip-types --check worker/index.ts"
+    "check:api": "node --experimental-strip-types --check api/handler.ts && node --check server.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",
