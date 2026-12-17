@@ -52,7 +52,8 @@ function errorResponse(
 
 function corsPreflight(request: Request, env: Env): Response {
   const origin = request.headers.get("Origin");
-  if (origin && !allowedOrigins(env).has(origin)) {
+  const requestOrigin = new URL(request.url).origin;
+  if (origin && origin !== requestOrigin && !allowedOrigins(env).has(origin)) {
     return new Response("Origin not allowed", { status: 403 });
   }
 
@@ -413,7 +414,8 @@ export default {
     if (request.method === "OPTIONS") return corsPreflight(request, env);
 
     const origin = request.headers.get("Origin");
-    if (origin && !allowedOrigins(env).has(origin)) {
+    const requestOrigin = new URL(request.url).origin;
+    if (origin && origin !== requestOrigin && !allowedOrigins(env).has(origin)) {
       return errorResponse(request, env, "Origin is not allowed.", 403);
     }
 
