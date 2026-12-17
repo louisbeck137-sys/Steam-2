@@ -84,6 +84,7 @@ function App() {
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [authOpen, setAuthOpen] = useState(false);
   const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -141,7 +142,7 @@ function App() {
         const { data, error } = await authClient.auth.signUp({
           email,
           password,
-          options: { data: { display_name: displayName.trim() } }
+          options: { data: { username: username.trim().toLowerCase(), display_name: displayName.trim() } }
         });
         if (error) throw error;
         if (!data.session) {
@@ -258,10 +259,25 @@ function App() {
             )}
             <form onSubmit={handleAuthSubmit} className="auth-form">
               {authMode === "signup" && (
-                <label>
-                  Display name
-                  <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} minLength={2} maxLength={24} required />
-                </label>
+                <>
+                  <label>
+                    Username
+                    <input
+                      value={username}
+                      onChange={(event) => setUsername(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
+                      minLength={3}
+                      maxLength={24}
+                      pattern="[a-z0-9_]{3,24}"
+                      autoCapitalize="none"
+                      autoComplete="username"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Display name
+                    <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} minLength={2} maxLength={32} required />
+                  </label>
+                </>
               )}
               <label>
                 Email
