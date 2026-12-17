@@ -1,0 +1,10 @@
+name = "steam-2-api"
+main = "worker/index.ts"
+compatibility_date = "2026-12-17"
+workers_dev = true
+
+[vars]
+AUTH_SUPABASE_URL = "https://sofmvizqagxbliankdgk.supabase.co"
+AUTH_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_iTJ-5NN656eK5U_hBQQLrw_m5ESVgFu"
+PLATFORM_SUPABASE_URL = "https://vyndayzyvvnrfmjjqiyg.supabase.co"
+ALLOWED_ORIGINS = "http://localhost:5173"
