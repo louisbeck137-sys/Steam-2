@@ -9,32 +9,35 @@ A Steam-inspired web platform with custom progression and simulated game activit
 - Responsive dark blue / charcoal interface.
 - Supabase project 1 authentication and public player profiles.
 - Supabase project 2 platform schema for games, library, simulated sessions, achievements and badges.
-- Cloudflare Worker API scaffold for authenticated platform operations.
-- Automated frontend and Worker build checks.
+- Cloudflare Worker API for authenticated platform operations.
+- Cloudflare Workers Static Assets serves the built website and routes `/api/*` through the Worker.
+- GitHub Actions checks the frontend build and Worker bundle.
 
 The small game selection in the Store is preview content. The production catalog has not been imported yet.
 
 ## Run locally
 
-1. Install Node.js 22.12 or newer.
+1. Install Node.js 22.19 or newer.
 2. Install dependencies with `npm install`.
 3. Create `.dev.vars` from `.dev.vars.example`.
 4. Add the project 2 secret key to `.dev.vars`.
-5. Start the frontend and API in separate terminals:
+5. Start Vite and the Worker in separate terminals:
 
 ```sh
 npm run dev
 npm run dev:api
 ```
 
-The Vite frontend defaults to `http://localhost:5173`. The Worker defaults to `http://localhost:8787`.
+The Vite frontend defaults to `http://localhost:5173`. The Worker defaults to `http://localhost:8787`. The local Vite environment points its API calls to the local Worker through `.env.local`.
 
-## Deploy the API
+## Deploy the complete website and API
 
 1. Install dependencies and authenticate Wrangler with `npx wrangler login`.
-2. Add the project 2 secret key using `npx wrangler secret put PLATFORM_SUPABASE_SECRET_KEY`.
-3. Update `ALLOWED_ORIGINS` in `wrangler.toml` to include the final website origin.
-4. Deploy with `npm run deploy:api`.
+2. Build the website: `npm run build`.
+3. Add the project 2 secret key using `npx wrangler secret put PLATFORM_SUPABASE_SECRET_KEY`.
+4. Deploy the site and API together: `npm run deploy:api`.
+
+The Worker is configured to serve `dist/` as a single-page application and to run the API Worker first for `/api/*` routes.
 
 Never commit `.dev.vars` or any project 2 secret key.
 
@@ -59,7 +62,7 @@ Project URL: `https://vyndayzyvvnrfmjjqiyg.supabase.co`
 - `achievements` and `user_achievements`: achievement catalog and unlocks.
 - `badges` and `user_badges`: badges and the only source of XP.
 
-All project 2 tables have RLS enabled and direct `anon` / `authenticated` access revoked. The Worker uses a server-side secret key and derives the user ID from a verified project 1 access token; clients cannot choose another user's ID.
+All project 2 tables have RLS enabled and direct `anon` / `authenticated` access revoked. The Worker verifies the project 1 access token and derives the user ID from that verified identity; clients cannot choose another user's ID.
 
 ## Product rules
 
