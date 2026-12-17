@@ -2,16 +2,14 @@
 
 A Steam-inspired web platform with custom progression and simulated game activity. Games are represented in the platform; the site does not download or run game executables.
 
-## Current status
+## Current architecture
 
 - React 19 + TypeScript + Vite frontend.
-- Store, Library, Community and Profile navigation.
-- Responsive dark blue / charcoal interface.
-- Supabase project 1 authentication and public player profiles.
-- Supabase project 2 platform schema for games, library, simulated sessions, achievements and badges.
-- Cloudflare Worker API for authenticated platform operations.
-- Cloudflare Workers Static Assets serves the built website and routes `/api/*` through the Worker.
-- GitHub Actions checks the frontend build and Worker bundle.
+- Node.js API hosted on blitz.cloud.
+- The API serves the built frontend and handles `/api/*` requests on the same origin.
+- Supabase project 1 handles authentication and public player profiles.
+- Supabase project 2 stores platform data.
+- GitHub Actions builds and checks the application.
 
 The small game selection in the Store is preview content. The production catalog has not been imported yet.
 
@@ -19,27 +17,32 @@ The small game selection in the Store is preview content. The production catalog
 
 1. Install Node.js 22.19 or newer.
 2. Install dependencies with `npm install`.
-3. Create `.dev.vars` from `.dev.vars.example`.
-4. Add the project 2 secret key to `.dev.vars`.
-5. Start Vite and the Worker in separate terminals:
+3. Set the environment variables listed in `.env.example`.
+4. Start the frontend and API in separate terminals:
 
 ```sh
 npm run dev
 npm run dev:api
 ```
 
-The Vite frontend defaults to `http://localhost:5173`. The Worker defaults to `http://localhost:8787`. The local Vite environment points its API calls to the local Worker through `.env.local`.
+The Vite frontend defaults to `http://localhost:5173`. The API defaults to `http://localhost:8080`. Set `VITE_PLATFORM_API_URL=http://localhost:8080/api` in `.env.local` when running the frontend separately.
 
-## Deploy the complete website and API
+For a production-like local test, run `npm run build` and then `npm start`. The Node.js server serves `dist/` and the API from the same origin.
 
-1. Install dependencies and authenticate Wrangler with `npx wrangler login`.
-2. Build the website: `npm run build`.
-3. Add the project 2 secret key using `npx wrangler secret put PLATFORM_SUPABASE_SECRET_KEY`.
-4. Deploy the site and API together: `npm run deploy:api`.
+## Deploy on blitz.cloud
 
-The Worker is configured to serve `dist/` as a single-page application and to run the API Worker first for `/api/*` routes.
+1. Connect the GitHub repository `louisbeck137-sys/Steam-2` to blitz.cloud.
+2. Choose the `main` branch and the repository root.
+3. Set the app start command to `npm start` if it is not detected automatically.
+4. Add these environment variables in the blitz.cloud app settings:
+   - `AUTH_SUPABASE_URL=https://sofmvizqagxbliankdgk.supabase.co`
+   - `AUTH_SUPABASE_PUBLISHABLE_KEY` = the Project 1 publishable key
+   - `PLATFORM_SUPABASE_URL=https://vyndayzyvvnrfmjjqiyg.supabase.co`
+   - `PLATFORM_SUPABASE_SECRET_KEY` = the Project 2 secret key
+   - `ALLOWED_ORIGINS` = the exact public site origin, for example `https://rwd.prod.page`
+5. Deploy. The server listens on the port supplied by blitz.cloud through `PORT`.
 
-Never commit `.dev.vars` or any project 2 secret key.
+Never put the Project 2 secret key in a `VITE_*` variable, frontend file, or Git commit. Add it only in the encrypted environment settings for the Blitz app.
 
 ## Database layout
 
@@ -62,7 +65,7 @@ Project URL: `https://vyndayzyvvnrfmjjqiyg.supabase.co`
 - `achievements` and `user_achievements`: achievement catalog and unlocks.
 - `badges` and `user_badges`: badges and the only source of XP.
 
-All project 2 tables have RLS enabled and direct `anon` / `authenticated` access revoked. The Worker verifies the project 1 access token and derives the user ID from that verified identity; clients cannot choose another user's ID.
+The API verifies the Project 1 access token with Supabase Auth and derives the user ID from that verified identity. Project 2's secret key remains server-side; clients cannot choose another user's ID.
 
 ## Product rules
 
