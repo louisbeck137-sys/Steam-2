@@ -35,9 +35,9 @@ For a production-like local test, run `npm run build` and then `npm start`. The 
 2. Choose the `main` branch and the repository root.
 3. Set the app start command to `npm start` if it is not detected automatically.
 4. Add these environment variables in the blitz.cloud app settings:
-   - `AUTH_SUPABASE_URL=https://sofmvizqagxbliankdgk.supabase.co`
+   - `AUTH_SUPABASE_URL` = Project 1 Supabase URL
    - `AUTH_SUPABASE_PUBLISHABLE_KEY` = the Project 1 publishable key
-   - `PLATFORM_SUPABASE_URL=https://vyndayzyvvnrfmjjqiyg.supabase.co`
+   - `PLATFORM_SUPABASE_URL` = Project 2 Supabase URL
    - `PLATFORM_SUPABASE_SECRET_KEY` = the Project 2 secret key
    - `ALLOWED_ORIGINS` = the exact public site origin, for example `https://rwd.prod.page`
 5. Deploy. The server listens on the port supplied by blitz.cloud through `PORT`.
@@ -48,7 +48,7 @@ Never put the Project 2 secret key in a `VITE_*` variable, frontend file, or Git
 
 ### Supabase project 1 — authentication
 
-Project URL: `https://sofmvizqagxbliankdgk.supabase.co`
+Project URL: configured privately in the Blitz environment variables.
 
 - `public.profiles`: public username, display name, avatar and bio.
 - Supabase Auth: email/password accounts.
@@ -57,7 +57,7 @@ Project URL: `https://sofmvizqagxbliankdgk.supabase.co`
 
 ### Supabase project 2 — platform data
 
-Project URL: `https://vyndayzyvvnrfmjjqiyg.supabase.co`
+Project URL: configured privately in the Blitz environment variables.
 
 - `games`: catalog metadata.
 - `user_library`: user-owned games and accumulated simulated playtime.
